@@ -11,6 +11,10 @@ SECTIONS
 {
     . = 0x200000;
 
+    .multiboot : {
+        KEEP(*(.multiboot))
+    } : load
+
     .sblc : {
         KEEP(*(.sblc))
     } : load
