@@ -62,12 +62,12 @@ BOOT3_LD = ./boot/s3/s3.ld
 BOOT3_DRVASM = $(wildcard ./boot/s3/drivers/*.s)
 BOOT3_DRVO = $(patsubst ./boot/s3/drivers/%.s,./$(BUILD_BIN)/%.o,$(BOOT3_DRVASM))
 
-INITKERNEL = ./bin32/nekotest.s
+INITKERNEL = ./bin/nekotest.s
 IK_OBJ = ./$(BUILD_BIN)/nekotest.o
 
-KERNEL = ./bin32/neko.c
+KERNEL = ./bin/neko.c
 KERNEL_OBJ = ./$(BUILD_BIN)/neko.o
-KERNEL_LD = ./bin32/neko.ld
+KERNEL_LD = ./bin/neko.ld
 
 ifdef S2_DEBUG
     S2_DEBUG_FLAG := -D$(S2_DEBUG)
