@@ -149,4 +149,7 @@ tools/*
 # don't track the 32-bit version of the kernel that's used for testing
 bin32/*
 
+# I still have the bootloader here but it's built separately so it shouldn't be tracked
+boot/*
+
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,linux,c,c++,assembler
