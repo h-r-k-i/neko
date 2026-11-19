@@ -2,47 +2,75 @@
 #
 # The kernel is a 32-bit Multiboot ELF, so QEMU can load it directly with
 # -kernel. No disk image, no s1/s2/s3.
+#
+# Everything under ./bin (recursively) is picked up automatically:
+#   *.c *.cpp *.s     compiled and linked into the kernel
+#   *.h *.hpp *.inc   their directories are added to the include path
+#   *.a               linked in as static libraries
+# Objects mirror the source tree under ./build, e.g. bin/lib/x.c -> build/lib/x.c.o
 
 CROSS = ~/opt/cross/bin/x86_64-elf-
 CC    = $(CROSS)gcc
+CXX   = $(CROSS)g++
 LD    = $(CROSS)ld
 
 GCC_INC = /home/renee/opt/cross/bin/lib/gcc/x86_64-elf/15.2.0/include
 
-KERNEL_CFLAGS = -ffreestanding -O2 -Wall -Wextra \
-                -fno-stack-protector -fno-pie -fno-pic \
-                -fno-omit-frame-pointer -mno-red-zone \
-                -m32 -mgeneral-regs-only -I$(GCC_INC)
-KERNEL_LDFLAGS = -m elf_i386 -nostdlib
-
+SRC_DIR   = bin
 BUILD_BIN = build
 
-KERNEL_C   = $(wildcard ./bin/*.c)
-KERNEL_ASM = $(wildcard ./bin/*.s)
-KERNEL_LD  = ./bin/neko.ld
-
-# nekotest.s holds _start and the Multiboot header, so link it first.
-KERNEL_OBJS = $(patsubst ./bin/%.s,./$(BUILD_BIN)/%.o,$(KERNEL_ASM)) \
-              $(patsubst ./bin/%.c,./$(BUILD_BIN)/%.c.o,$(KERNEL_C))
-
+KERNEL_LD  = $(SRC_DIR)/neko.ld
 KERNEL_BIN = $(BUILD_BIN)/kernel.elf
+
+# ---- source discovery -------------------------------------------------------
+
+KERNEL_C   = $(shell find $(SRC_DIR) -type f -name '*.c')
+KERNEL_CPP = $(shell find $(SRC_DIR) -type f -name '*.cpp')
+KERNEL_ASM = $(shell find $(SRC_DIR) -type f -name '*.s')
+KERNEL_LIB = $(shell find $(SRC_DIR) -type f -name '*.a')
+
+# Every directory under bin that contains a header, plus bin itself.
+HEADER_DIRS = $(sort $(SRC_DIR) $(shell find $(SRC_DIR) -type f \
+                \( -name '*.h' -o -name '*.hpp' -o -name '*.inc' \) -exec dirname {} \;))
+INCLUDES    = $(addprefix -I,$(HEADER_DIRS)) -I$(GCC_INC)
+
+KERNEL_OBJS = $(patsubst $(SRC_DIR)/%,$(BUILD_BIN)/%.o,$(KERNEL_ASM) $(KERNEL_C) $(KERNEL_CPP))
+DEPS        = $(KERNEL_OBJS:.o=.d)
+
+# ---- flags ------------------------------------------------------------------
+
+COMMON_FLAGS = -ffreestanding -O2 -Wall -Wextra \
+               -fno-stack-protector -fno-pie -fno-pic \
+               -fno-omit-frame-pointer -mno-red-zone \
+               -m32 -mgeneral-regs-only $(INCLUDES) -MMD -MP
+
+KERNEL_CFLAGS   = $(COMMON_FLAGS)
+KERNEL_CXXFLAGS = $(COMMON_FLAGS) -fno-exceptions -fno-rtti -fno-threadsafe-statics
+ASFLAGS         = -f elf32 $(addprefix -I,$(addsuffix /,$(HEADER_DIRS)))
+KERNEL_LDFLAGS  = -m elf_i386 -nostdlib
 
 QEMU       = qemu-system-x86_64
 QEMU_FLAGS = -kernel $(KERNEL_BIN) -serial stdio -no-reboot
 
+# ---- rules ------------------------------------------------------------------
+
 all: $(KERNEL_BIN)
 
-$(BUILD_BIN):
-	mkdir -p $(BUILD_BIN)
+$(BUILD_BIN)/%.s.o: $(SRC_DIR)/%.s
+	@mkdir -p $(dir $@)
+	nasm $(ASFLAGS) -MD $(@:.o=.d) -MP $< -o $@
 
-./$(BUILD_BIN)/%.o: ./bin/%.s | $(BUILD_BIN)
-	nasm -f elf32 $< -o $@
-
-./$(BUILD_BIN)/%.c.o: ./bin/%.c | $(BUILD_BIN)
+$(BUILD_BIN)/%.c.o: $(SRC_DIR)/%.c
+	@mkdir -p $(dir $@)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
-$(KERNEL_BIN): $(KERNEL_OBJS) $(KERNEL_LD)
-	$(LD) $(KERNEL_LDFLAGS) -T $(KERNEL_LD) -Map=$(BUILD_BIN)/kernel.map -o $@ $(KERNEL_OBJS)
+$(BUILD_BIN)/%.cpp.o: $(SRC_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(KERNEL_CXXFLAGS) -c $< -o $@
+
+$(KERNEL_BIN): $(KERNEL_OBJS) $(KERNEL_LIB) $(KERNEL_LD)
+	$(LD) $(KERNEL_LDFLAGS) -T $(KERNEL_LD) -Map=$(BUILD_BIN)/kernel.map -o $@ \
+		$(KERNEL_OBJS) --start-group $(KERNEL_LIB) --end-group
 
 # Check the Multiboot header is valid (needs grub-file; optional).
 check: $(KERNEL_BIN)
@@ -54,7 +82,18 @@ run: $(KERNEL_BIN)
 debug: $(KERNEL_BIN)
 	$(QEMU) $(QEMU_FLAGS) -s -S -m 1G -accel kvm -cpu host,+rdrand
 
+# Print what was discovered, handy when something isn't being picked up.
+vars:
+	@echo "C:        $(KERNEL_C)"
+	@echo "C++:      $(KERNEL_CPP)"
+	@echo "ASM:      $(KERNEL_ASM)"
+	@echo "LIBS:     $(KERNEL_LIB)"
+	@echo "INCLUDES: $(HEADER_DIRS)"
+	@echo "OBJS:     $(KERNEL_OBJS)"
+
 clean:
 	rm -rf $(BUILD_BIN) *.o *.bin *.elf *.img qemu.log
 
-.PHONY: all check run debug clean
+-include $(DEPS)
+
+.PHONY: all check run debug vars clean
