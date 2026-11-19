@@ -6,6 +6,9 @@ MB_MAGIC    equ 0x1BADB002
 MB_FLAGS    equ 0x00000003          ; bit0: page-align modules, bit1: give mem info
 MB_CHECKSUM equ -(MB_MAGIC + MB_FLAGS)
 
+; SBL-related info
+SBL_MAGIC   equ 0x4F4B454E ; "NEKO", SBL checksum
+
 section .multiboot
 align 4
     dd MB_MAGIC
@@ -38,6 +41,8 @@ _start:
     ; Multiboot leaves ESP undefined, so set up our own stack.
     mov esp, stack_top
     ; eax = multiboot magic (0x2BADB002), ebx = multiboot info pointer
+    ; or:
+    ; eax = SBL_MAGIC, ebx = Arc-C info pointer
     push ebx
     push eax
 
