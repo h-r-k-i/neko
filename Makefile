@@ -14,13 +14,16 @@ CC    = $(CROSS)gcc
 CXX   = $(CROSS)g++
 LD    = $(CROSS)ld
 
+DISK_IMG = os.img
+KERNEL_IMG =  kernel.elf
+
 GCC_INC = /home/renee/opt/cross/bin/lib/gcc/x86_64-elf/15.2.0/include
 
 SRC_DIR   = bin
 BUILD_BIN = build
 
 KERNEL_LD  = $(SRC_DIR)/neko.ld
-KERNEL_BIN = $(BUILD_BIN)/kernel.elf
+KERNEL_BIN = $(BUILD_BIN)/$(KERNEL_IMG)
 
 # ---- source discovery -------------------------------------------------------
 
@@ -76,11 +79,14 @@ $(KERNEL_BIN): $(KERNEL_OBJS) $(KERNEL_LIB) $(KERNEL_LD)
 check: $(KERNEL_BIN)
 	grub-file --is-x86-multiboot $(KERNEL_BIN) && echo "multiboot OK"
 
-run: $(KERNEL_BIN)
-	$(QEMU) $(QEMU_FLAGS) -m 6G -d int,cpu_reset -D qemu.log -cpu host -accel kvm
+port: $(DISK_IMG)
+	mcopy -i $(DISK_IMG)@@1048576 $(KERNEL_BIN) ::/BOOT/$(KERNEL_IMG)
 
-debug: $(KERNEL_BIN)
-	$(QEMU) $(QEMU_FLAGS) -s -S -m 1G -accel kvm -cpu host,+rdrand
+run: $(DISK_IMG)
+	qemu-system-x86_64 -drive format=raw,file=$(DISK_IMG),if=ide -debugcon stdio -device VGA,edid=on,xres=1920,yres=1080 -m 6G -d int,cpu_reset -no-reboot -D qemu.log -cpu host -accel kvm
+
+debug: $(DISK_IMG)
+	qemu-system-x86_64 -drive format=raw,file=$(DISK_IMG),if=ide -serial stdio -s -S -m 1G -accel kvm -cpu host,+rdrand
 
 # Print what was discovered, handy when something isn't being picked up.
 vars:

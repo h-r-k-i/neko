@@ -1,0 +1,19 @@
+#ifndef NEKO_HPP
+#define NEKO_HPP
+
+#define NEKO_MAGIC 0x4F4B454E // "NEKO", SBL checksum
+#define MULTIBOOT 0x2BADB002 // multiboot magic number
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void kernel_main(uint32_t magicNumber, uint32_t infoPointer);
+
+#ifdef __cplusplus
+}
+#endif
+
+void halt();
+
+#endif // NEKO_HPP
