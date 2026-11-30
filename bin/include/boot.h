@@ -41,6 +41,13 @@ typedef struct __attribute__((packed)) {
 } SBL_E820_Header;
 
 typedef struct __attribute__((packed)) {
+    uint64_t Address;
+    uint64_t Size;
+    uint32_t Type;
+    uint32_t RESERVED;
+} E820h_Map_Entry;
+
+typedef struct __attribute__((packed)) {
     uint16_t magic;
     uint16_t extended_memory_1k;
     uint16_t extended_memory_64k;
@@ -158,8 +165,9 @@ extern "C" {
 
 #define BMM_SUCCESS 0
 #define BMM_UNSUPPORTED 1
-#define BMM_BADHEAD 2
-#define BMM_BADNODE 3
+#define BMM_STUPIDSTATE 2
+#define BMM_BADMAGIC 3
+#define BMM_BADSIZE 4
 uint8_t BuildMemoryMap(bootloader_type_t bootloader, void* bootloader_data);
 
 #define VALIDATE_SUCCESS 0

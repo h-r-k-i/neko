@@ -2,6 +2,10 @@
 
 memory_entry_t miaup[128] = {0};
 
+uint64_t min(uint64_t a, uint64_t b) {
+    return (a < b) ? a : b;
+}
+
 uint8_t ValidateHeader(bootloader_type_t bootloader, void* bootloader_data) {
     switch (bootloader) {
         case UNKNOWN: return VALIDATE_UNSUPPORTED; // unsupported bootloader
@@ -35,10 +39,128 @@ uint8_t BuildMemoryMap(bootloader_type_t bootloader, void* bootloader_data) {
         case UNKNOWN: return BMM_UNSUPPORTED; // unsupported bootloader
         case ARCC: {
             SBL_Data* sblData = (SBL_Data*)bootloader_data;
-            // validate the SBL_Data structure
-            if (sblData->magic[0] != 'N' || sblData->magic[1] != 'E' || sblData->magic[2] != 'K' || sblData->magic[3] != 'O' ||
-            sblData->magic[4] != 'N' || sblData->magic[5] != 'E' || sblData->magic[6] != 'K' || sblData->magic[7] != 'O')
-            return BMM_BADHEAD; // invalid SBL magic
+            uint8_t flag = sblData->flags & 0x01ULL;
+            uint8_t glaf = sblData->sgalf & 0x01ULL;
+
+            // no memory map present, this state should be FUCKING IMPOSSIBLE
+            // but perhaps SOME IDIOT decided "eh the OS doesn't need a memory map"
+            // and passed it along. If you do this I fucking despise you. It's not
+            // that hard to follow a fucking implementation. It's less than two
+            // thousand lines and most of that is just assembly bullshit. If you're
+            // writing a bootloader and you can't do assembly give up.
+            // BREAKING NEWS: Man invents fictional scenario and then gets angry about it.
+            if ((flag | glaf) == 0) return BMM_STUPIDSTATE;
+
+            // lwky i'm just following what I wrote in SBLReader.c lmao
+            switch (flag | (glaf << 1)) {
+                case 0x00: return WhatTheFuck; // yeah see this is only possible if somehow flag | glaf is 0 which should have been caught a few instructions ago. Something is very wrong if this happens. If you get this state, I recommend getting a lottery ticket.
+                case 0x01: {
+                    // E820 map
+                    SBL_E820_Header* header = (SBL_E820_Header*)(sblData->first);
+                    if (header->magic != 0xE820) return BMM_BADMAGIC;
+                    if (header->entry_count > E820_MAX_ENTRIES) return BMM_BADSIZE;
+                    if (header->entry_count == 0) return BMM_STUPIDSTATE; // no entries, this is a bad state
+                    for (uint16_t i = 1; i < header->entry_count; i++) {
+                        miaup[i].base = ((E820h_Map_Entry*)(header->first))[i].Address;
+                        miaup[i].length = ((E820h_Map_Entry*)(header->first))[i].Size;
+                        switch (((E820h_Map_Entry*)(header->first))[i].Type) {
+                            case 1: miaup[i].type = USABLE; break;
+                            case 2: miaup[i].type = RESERVED; break;
+                            case 3: miaup[i].type = ACPI_RECLAIMABLE; break;
+                            case 4: miaup[i].type = ACPI_NVS; break;
+                            default: miaup[i].type = BAD; break;
+                        }
+                    }
+                    miaup[1].base += 0x1000;
+                    miaup[1].length -= 0x1000;
+
+                    miaup[0].base = 0x00000000;
+                    miaup[0].length = 0x00001000;
+                    miaup[0].type = RESERVED;
+
+                    
+                    return BMM_SUCCESS;
+                }
+                case 0x02: {
+                    // 88h map
+                    SBL_88_Map* map = (SBL_88_Map*)(sblData);
+
+                    if (map->magic != 0x0088) return BMM_BADMAGIC;
+
+                    // low memory
+                    uint16_t conv_kb = *(volatile uint16_t*)0x413;
+                    uint32_t ebda_base = (uint32_t)conv_kb * 1024;
+
+                    miaup[0].base   = 0x00000000;
+                    miaup[0].length = 0x00001000; // 4 KiB, reserved for the IDT, GDT, maybe paging? who knows.
+                    miaup[0].type   = RESERVED;
+
+                    miaup[1].base   = 0x00001000;
+                    miaup[1].length = ebda_base;
+                    miaup[1].type   = USABLE;
+
+                    miaup[2].base   = ebda_base;
+                    miaup[2].length = 0x100000 - miaup[2].base; // fuck it
+                    miaup[2].type   = RESERVED;
+
+                    miaup[3].base   = 0x00100000;
+                    miaup[3].length = map->memory_above_1M * 1024u;
+                    miaup[3].type   = USABLE;
+                    return BMM_SUCCESS;
+                }
+                case 0x03: {
+                    // E801 map
+                    SBL_E801_Map* map = (SBL_E801_Map*)(sblData->first);
+                    if (map->magic != 0xE801) return BMM_BADMAGIC;
+
+                    if (map->extended_memory_1k == 0 && map->extended_memory_64k == 0) {
+                        map->extended_memory_1k  = map->configured_memory_1k;
+                        map->extended_memory_64k = map->configured_memory_64k;
+                    } else if (map->configured_memory_1k == 0 && map->configured_memory_64k == 0) {
+                        map->configured_memory_1k  = map->extended_memory_1k;
+                        map->configured_memory_64k = map->extended_memory_64k;
+                    }
+
+                    uint32_t kb_1_16  = min(map->extended_memory_1k,  map->configured_memory_1k);
+                    uint32_t blk_16up = min(map->extended_memory_64k, map->configured_memory_64k);
+
+                    if (kb_1_16 == 0 && blk_16up == 0) return BMM_STUPIDSTATE;
+                    if (kb_1_16 > 0x3C00) return BMM_BADSIZE;
+
+                    // low memory
+                    uint16_t conv_kb = *(volatile uint16_t*)0x413;
+                    uint32_t ebda_base = (uint32_t)conv_kb * 1024;
+
+                    miaup[0].base   = 0x00000000;
+                    miaup[0].length = 0x00001000; // 4 KiB, reserved for the IDT, GDT, maybe paging? who knows.
+                    miaup[0].type   = RESERVED;
+
+                    miaup[1].base   = 0x00001000;
+                    miaup[1].length = ebda_base;
+                    miaup[1].type   = USABLE;
+
+                    miaup[2].base   = ebda_base;
+                    miaup[2].length = 0x100000 - miaup[2].base; // fuck it
+                    miaup[2].type   = RESERVED;
+
+                    int n = 3;
+                    if (kb_1_16) {
+                        miaup[n].base   = 0x00100000;
+                        miaup[n].length = kb_1_16 * 1024u;
+                        miaup[n].type   = USABLE;
+                        n++;
+                    }
+                    if (blk_16up) {
+                        miaup[n].base   = 0x01000000;                       // 16 MiB i think. I mean I know it's supposed to be 16 MiB but idk if I wrote that. Well technically I do know. I didn't. Claude did.
+                        miaup[n].length = (uint32_t)blk_16up * 64 * 1024u;
+                        miaup[n].type   = USABLE;
+                        n++;
+                    }
+                    return BMM_SUCCESS;
+                }
+                default: return WhatTheFuck; // unknown error
+            }
+
         }
         case MULT1BOOT: return BMM_UNSUPPORTED; // unsupported bootloader
         case MUL2IBOOT: return BMM_UNSUPPORTED; // unsupported bootloader
