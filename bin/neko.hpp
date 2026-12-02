@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 void kernel_main(uint32_t magicNumber, uint32_t infoPointer);
+void externNekoExcptCPP(uint32_t frame);
 
 #ifdef __cplusplus
 }

@@ -35,9 +35,42 @@ stack_top:
 
 section .text
 global _start
-extern kernel_main
+extern kernel_main, externNekoExcptCPP
+
+%macro ISR_NOERR 1
+    %assign vector %1
+global isr%+vector
+isr%+vector:
+    push dword 0
+    push dword vector
+    jmp isr_common
+%endmacro
+
+%macro ISR_ERR 1
+    %assign vector %1
+global isr%+vector
+isr%+vector:
+    push dword vector
+    jmp isr_common
+%endmacro
 
 _start:
+    cli
+    lgdt [gdtr]
+
+    jmp 0x08:reload
+
+reload:
+    mov ecx, eax
+
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    mov ss, ax
+
+    mov eax, ecx
     ; Multiboot leaves ESP undefined, so set up our own stack.
     mov esp, stack_top
     ; eax = multiboot magic (0x2BADB002), ebx = multiboot info pointer
@@ -46,9 +79,80 @@ _start:
     push ebx
     push eax
 
+    cld
+
     call kernel_main
 
 hang:
     cli
     hlt
     jmp hang
+
+isr_common:
+    pushad
+    cld
+    push esp
+    call externNekoExcptCPP
+    add esp, 4
+    popad
+    add esp, 8
+    iretd
+
+
+GDT:
+    dq 0x0000000000000000 ; null desc
+    dq 0x00CF9B000000FFFF ; code desc
+    dq 0x00CF93000000FFFF ; data desc
+GDT_END:
+
+gdtr:
+    dw GDT_END - GDT - 1
+    dd GDT
+
+
+BullshitAhhIDT:
+    %assign i 0
+    %rep 0x08
+        ISR_NOERR i
+        %assign i i + 1
+    %endrep
+    ISR_ERR 0x08
+    ISR_NOERR 0x09
+    ISR_ERR 0x0A
+    ISR_ERR 0x0B
+    ISR_ERR 0x0C
+    ISR_ERR 0x0D
+    ISR_ERR 0x0E
+    ISR_NOERR 0x0F
+    ISR_NOERR 0x10
+    ISR_ERR 0x11
+    ISR_NOERR 0x12
+    ISR_NOERR 0x13
+    ISR_NOERR 0x14
+    ISR_ERR 0x15
+    %assign i 0x16
+    %rep 0x07
+        ISR_NOERR i
+        %assign i i + 1
+    %endrep
+    ISR_ERR 0x1D
+    ISR_ERR 0x1E
+    ISR_NOERR 0x1F
+
+    %assign i 0x20
+    %rep 0xE0
+        ISR_NOERR i
+        %assign i i + 1
+    %endrep
+
+section .rodata
+align 4
+
+global isr_table
+
+isr_table:
+    %assign i 0
+    %rep 256
+        dd isr%+i
+        %assign i i + 1
+    %endrep

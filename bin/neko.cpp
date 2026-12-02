@@ -2,6 +2,7 @@
 #include "neko.hpp"
 #include "boot.h"
 #include "consoleio.h"
+#include "idt.hpp"
 
 /*******************************************************************************************
  * 
@@ -18,17 +19,23 @@
  * LICENSE:     MIT License (./LICENSE)
  *******************************************************************************************/
 
-static inline void debug_putc(char c) {
-    __asm__ volatile (
-        "outb %0, %1"
+
+bool IDTInitialized = false;
+__attribute__((noreturn))
+static inline void KernelPanic(KernelPanicState state) {
+    if (!IDTInitialized) IDTInit();
+    __asm__ volatile(
+        "int $0x30"
         :
-        : "a"(c), "Nd"((uint16_t)0xE9)
+        : "a"(state)
+        : "memory"
     );
+    __builtin_unreachable();
 }
+
 
 void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
     // uint16_t * vmem = (uint16_t *)0xB8000;
-
     const char * msg = "test from neko kernel_main(). if this is shown, we are in neko 32-bit kernel space.";
     // for (int i = 0; msg[i] != '\0'; i++) {
     //     vmem[i] = (uint16_t)msg[i] | 0x0F00; // White on Black
@@ -36,35 +43,71 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
 
     if (magicNumber == NEKO_MAGIC) {
         // find the Arc-C info structure and do something with it
+        int status = 0;
         SBL_Data* sblData = (SBL_Data*)infoPointer;
-        if (ValidateHeader(ARCC, sblData) != VALIDATE_SUCCESS) {
-            debug_putc('F'); // if
-            debug_putc('U'); // you're
-            debug_putc('C'); // upset
-            debug_putc('K'); // about
-            debug_putc(' '); // the
-            debug_putc('Y'); // homophobic
-            debug_putc('O'); // slur
-            debug_putc('U'); // please
-            debug_putc(' '); // consult
-            debug_putc('F'); // my
-            debug_putc('A'); // girlfriend
-            debug_putc('G'); // (we
-            debug_putc('G'); // are
-            debug_putc('O'); // both
-            debug_putc('T'); // women)
+        if (COM1_INIT() == 1) {
+            KernelPanic(KernelPanicState::COM1_INIT_FAIL);
+            halt();
+        }
+        debug_print("[BOOT] COM1 serial port initialized\n\r");
+        if (status = ValidateHeader(ARCC, sblData), status != VALIDATE_SUCCESS) {
+            switch (status) {
+                case VALIDATE_UNSUPPORTED: KernelPanic(KernelPanicState::VH_UNSUPPORTED);
+                case VALIDATE_BADHEAD: KernelPanic(KernelPanicState::VH_BADHEAD);
+                case VALIDATE_STUPIDSTATE: KernelPanic(KernelPanicState::VH_STUPIDSTATE);
+                case WhatTheFuck:
+                    debug_print("Survey says: blow yo shi smoove off rn\n\r");
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+                default:
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+            }
             halt(); // invalid Arc-C header
         }
+        debug_print("[BOOT] Processing memory map\n\r");
         if ((sblData->flags & ARC_C_MEMORY) == 0) {
-            debug_putc('1');
+            KernelPanic(KernelPanicState::ARCC_PRELIM_MAPFAIL);
             halt(); // no memory map present
         }
+        if (status = BuildMemoryMap(ARCC, sblData), status != BMM_SUCCESS) {
+            switch (status) {
+                case BMM_UNSUPPORTED: KernelPanic(KernelPanicState::BM_UNSUPPORTED);
+                case BMM_STUPIDSTATE: KernelPanic(KernelPanicState::BM_STUPIDSTATE);
+                case BMM_BADMAGIC: KernelPanic(KernelPanicState::BM_BADMAGIC);
+                case BMM_BADSIZE: KernelPanic(KernelPanicState::BM_BADSIZE);
+                case WhatTheFuck:
+                    debug_print("Survey says: blow yo shi smoove off rn\n\r");
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+                default:
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+            }
+            halt(); // memory map build failed
+        }
         if ((sblData->flags & ARC_C_CPU) == 0) {
-            debug_putc('2');
+            KernelPanic(KernelPanicState::ARCC_PRELIM_CPUFAIL);
             halt(); // no cpu features present
         }
+        debug_print("[BOOT] Processing CPU features\n\r");
+        if (status = BuildFeaturesMap(ARCC, sblData), status != BFM_SUCCESS) {
+            switch (status) {
+                case BFM_UNSUPPORTED: KernelPanic(KernelPanicState::FM_UNSUPPORTED);
+                case BFM_BADSTATE: KernelPanic(KernelPanicState::FM_BADSTATE);
+                case BFM_CPUID_FAILURE: KernelPanic(KernelPanicState::FM_CPUID_FAILURE);
+                case WhatTheFuck:
+                    debug_print("Survey says: blow yo shi smoove off rn\n\r");
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+                default:
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+
+            }
+            halt(); // memory map build failed
+        }
+        if (blf.flag1 & BFT_LM_AVAILABLE == 0) {
+            KernelPanic(KernelPanicState::NO_LONG_MODE);
+            halt(); // no long mode support
+        }
+        debug_print("[BOOT] Processing display info block\n\r");
         if ((sblData->flags & ARC_C_DISPLAY) == 0) {
-            debug_putc('3');
+            KernelPanic(KernelPanicState::ARCC_PRELIM_DISPLAYFAIL);
             halt(); // kinda need the display info block sir
         }
 
@@ -75,7 +118,7 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
         for (uint64_t search = 1ULL; search < (1ULL << 17); search <<= 1) {
             if (nodemap & search) {
                 if (!node) {
-                    debug_putc('E');
+                    debug_print("No node found for display info block\n\r");
                     halt();
                 }
                 node = (SBL_Node*)(node->next);
@@ -87,38 +130,62 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
             if (dib->Signature[4 * i + 1] != 'i') halt();
             if (dib->Signature[4 * i + 2] != 's') halt();
             if (dib->Signature[4 * i + 3] != 'b') halt();
-            debug_putc('F');
+            debug_print("VBE signature valid\n\r");
         }
-        debug_putc('1');
+        debug_print("VBE signature validated\n\r");
         if (dib->fhd == 0xFFFF) halt(); // no valid VBE mode found
         if (dib->count == 0) halt(); // no valid VBE mode found
-        debug_putc('G');
+        debug_print("VBE mode found\n\r");
         VBEModeInfoBlock* vbeMib = (VBEModeInfoBlock*)(dib->VGAModePointer);
 
         pixel_t white = {255, 255, 255};
         pixel_t red = {255, 0, 0};
         init_consoleio(vbeMib);
         if (ValidateVBE() == 0) {
-            debug_putc('H');
+            debug_print("VBE mode invalid\n\r");
             halt(); // invalid VBE mode
         }
-        // for (uint16_t y = 0; y < vbeMib->Height; y++) {
-        //     for (uint16_t x = 0; x < vbeMib->Width; x++) {
-        //         coord_t coord = {x, y};
-        //         console_putp(coord, white);
-        //     }
-        // }
+        IDTInit();
+        IDTInitialized = true;
+        debug_print("IDT initialized, testing with a breakpoint\n\r");
+        __asm__ volatile("int $3");
+        // debug_print("IDT initialized, testing with a divide error\n\r");
+        // __asm__ volatile(
+        //     "xor %%edx, %%edx\n\t"
+        //     "mov $1, %%eax\n\t"
+        //     "xor %%ecx, %%ecx\n\t"
+        //     "div %%ecx\n\t"
+        //     :
+        //     :
+        //     : "eax", "ecx", "edx", "cc"
+        // );
+
 
         for (uint8_t i = 0; msg[i] != '\0'; i++) {
             coord_t coord = {(i * 8) % vbeMib->Width, (i * 8) / vbeMib->Width * 16};
-            console_putchar(msg[i], coord, red);
+            console_putchar(msg[i], coord, white);
         }
-        // coord_t coord = {0, 0};
-        // console_putchar('A', coord, white);
+
+        const char* testStr2 = "I hate homosexuals (i shouldn't say shit like this people might think im actually homophobic) (buring the LGBT flag because I hate faggots meme)";
+
+        for (uint16_t i = 0; testStr2[i] != '\0'; i++) {
+            coord_t coord = {(i * 8) % vbeMib->Width, (i * 8) / vbeMib->Width * 16};
+            console_putchar(testStr2[i], coord, white); // testing writing multiple strings to the same area
+        }
+
+        // the funny
+        // char t = '0';
+        // while (1) {
+        //     coord_t coord = {0, 0};
+        //     console_putchar(t++, coord, red);
+        //     if (t > '9' && t < 'A') t = 'A';
+        //     if (t > 'Z' && t < 'a') t = 'a';
+        //     if (t > 'z') t = '0';
+        // }
 
     }
     else {
-        debug_putc('A');
+        debug_print("Magic number unrecognized or invalid\n\r");
         halt(); // idk what to fucking do with multiboot rn
     }
 
@@ -126,6 +193,11 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
 }
 
 void halt() {
+    debug_print("Kernel halted\n\r");
     asm("cli"); // disable interrupts
     while (1) { asm("hlt"); }
+}
+
+void externNekoExcptCPP(uint32_t frame) {
+    Exception((ExceptionFrame*)frame);
 }

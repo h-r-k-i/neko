@@ -290,6 +290,9 @@ void init_consoleio(VBEModeInfoBlock* vbeMib);
 void console_putp(coord_t coord, pixel_t color);
 void console_putchar(char c, coord_t coord, pixel_t color);
 uint8_t ValidateVBE();
+void debug_print(const char* str);
+void debug_itox(uint64_t value, uint8_t size);
+int COM1_INIT(void);
 
 #ifdef __cplusplus
 }

@@ -133,6 +133,7 @@ typedef struct __attribute__((packed)) {
 /// Neko bootloader data structures
 
 typedef enum {
+    MTT_UNKNOWN = 0,
     USABLE,
     RESERVED,
     ACPI_RECLAIMABLE,
@@ -149,10 +150,20 @@ typedef struct {
 // _Static_assert(sizeof(memory_entry_t) == 24, "memory_entry_t must be 24 bytes");
 extern memory_entry_t miaup[128];
 
+#define BFT_CPUID_AVAILABLE 1ULL
+#define BFT_LM_AVAILABLE 1ULL << 1
+#define BFT_ENTROPY_AVAILABLE 1ULL << 2
+
+typedef struct {
+    uint64_t flag1;
+} bootloader_features_t;
+
+extern bootloader_features_t blf;
+
 /// Normalized bootloader parsing structures and functions
 
 typedef enum {
-    UNKNOWN = 0,
+    BTT_UNKNOWN = 0,
     ARCC,
     MULT1BOOT,
     MUL2IBOOT, // yeah i'm so fucking creative
@@ -175,6 +186,15 @@ uint8_t BuildMemoryMap(bootloader_type_t bootloader, void* bootloader_data);
 #define VALIDATE_BADHEAD 2
 #define VALIDATE_STUPIDSTATE 3
 uint8_t ValidateHeader(bootloader_type_t bootloader, void* bootloader_data);
+
+#define BFM_SUCCESS 0
+#define BFM_UNSUPPORTED 1
+#define BFM_BADSTATE 2
+#define BFM_CPUID_FAILURE 3
+uint8_t BuildFeaturesMap(bootloader_type_t bootloader, void* bootloader_data);
+
+
+memory_entry_t* GetMemoryMap(void);
 // add functions here
 
 #ifdef __cplusplus
