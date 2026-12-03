@@ -151,5 +151,5 @@ bin32/*
 
 # I still have the bootloader here but it's built separately so it shouldn't be tracked
 boot/*
-boot
+/boot
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,linux,c,c++,assembler
