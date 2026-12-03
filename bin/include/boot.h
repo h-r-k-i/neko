@@ -19,6 +19,8 @@
 
 #define ARCC_MAGIC UINT64_C(0x4F4B454E4F4B454E)
 
+#define FW_MAGIC UINT64_C(0x21736D6B2E6E6F67)
+
 typedef struct __attribute__((packed)) {
     char magic[8];
     uint64_t checksum;
@@ -160,6 +162,19 @@ typedef struct {
 
 extern bootloader_features_t blf;
 
+typedef struct {
+    uint64_t address;
+    uint32_t length;
+} firmware_entry_t;
+
+typedef struct {
+    firmware_entry_t rsdp;
+    firmware_entry_t smbios;
+} firmware_map_t;
+
+
+extern firmware_map_t fm;
+
 /// Normalized bootloader parsing structures and functions
 
 typedef enum {
@@ -192,6 +207,13 @@ uint8_t ValidateHeader(bootloader_type_t bootloader, void* bootloader_data);
 #define BFM_BADSTATE 2
 #define BFM_CPUID_FAILURE 3
 uint8_t BuildFeaturesMap(bootloader_type_t bootloader, void* bootloader_data);
+
+#define BWM_SUCCESS 0
+#define BWM_UNSUPPORTED 1
+#define BWM_BADSTATE 2
+#define BWM_NONE 3
+#define BWM_BADMAGIC 4
+uint8_t BuildFirmwareMap(bootloader_type_t bootloader, void* bootloader_data);
 
 
 memory_entry_t* GetMemoryMap(void);

@@ -3,6 +3,7 @@
 
 memory_entry_t miaup[128] = {0};
 bootloader_features_t blf = {0};
+firmware_map_t fm = {0};
 
 uint64_t min(uint64_t a, uint64_t b) {
     return (a < b) ? a : b;
@@ -204,19 +205,93 @@ uint8_t BuildFeaturesMap(bootloader_type_t bootloader, void* bootloader_data) {
             SBL_Data* sblData = (SBL_Data*)bootloader_data;
             uint64_t flag = sblData->flags & ARC_C_CPU;
             uint64_t glaf = sblData->sgalf & ARC_C_CPU;
-            if (glaf != 0 && flag != 0) return BFM_BADSTATE; // no CPU features present
-            if (flag == 0 && glaf == 0) return BFM_BADSTATE; // no CPU features present
+            if ((glaf & flag) != 0) return BFM_BADSTATE; // no CPU features present
+            if ((flag | glaf) == 0) return BFM_BADSTATE; // no CPU features present
             if (glaf != 0) return BFM_CPUID_FAILURE; // CPUID not available
 
             SBL_Node* node = (SBL_Node*)(sblData->first);
+            uint64_t tt = sblData->flags | sblData->sgalf;
 
-            for (int i = 1; (ARC_C_CPU >> i) == 1; i++) {
-                uint64_t tt = sblData->flags | sblData->sgalf;
-                if (tt & (1ULL << i)) node = (SBL_Node*)(node->next);
+            for (uint64_t bit = 1; bit < ARC_C_FIRMWARE; bit <<= 1) {
+                if (tt & bit) node = (SBL_Node*)(node->next);
             }
             uint64_t* flags_ptr = (uint64_t*)(node->data);
             blf.flag1 = *flags_ptr;
+
+            if (blf.flag1 & BFT_CPUID_AVAILABLE) {
+                debug_print("[BOOT::BuildFeaturesMap] CPUID available\n\r");
+            } else {
+                debug_print("[BOOT::BuildFeaturesMap] CPUID not available\n\r");
+                return BFM_CPUID_FAILURE; // no CPUID support, this is a bad state
+            }
+            if (blf.flag1 & BFT_LM_AVAILABLE) {
+                debug_print("[BOOT::BuildFeaturesMap] Long mode available\n\r");
+            } else {
+                debug_print("[BOOT::BuildFeaturesMap] Long mode not available\n\r");
+            }
+            if (blf.flag1 & BFT_ENTROPY_AVAILABLE) {
+                debug_print("[BOOT::BuildFeaturesMap] Entropy available\n\r");
+            } else {
+                debug_print("[BOOT::BuildFeaturesMap] Entropy not available\n\r");
+            }
             return BFM_SUCCESS;
+        }
+        case MULT1BOOT: return BFM_UNSUPPORTED; // unsupported bootloader
+        case MUL2IBOOT: return BFM_UNSUPPORTED; // unsupported bootloader
+        case LIMINE: return BFM_UNSUPPORTED; // unsupported bootloader
+        default: return WhatTheFuck; // unknown error
+    }
+}
+
+uint8_t BuildFirmwareMap(bootloader_type_t bootloader, void* bootloader_data) {
+    switch (bootloader) {
+        case BTT_UNKNOWN: return BFM_UNSUPPORTED; // unsupported bootloader
+        case ARCC: {
+            debug_print("[BOOT::BuildFirmwareMap] Building firmware map from Arc-C header\n\r");
+            SBL_Data* sblData = (SBL_Data*)bootloader_data;
+            uint64_t flag = sblData->flags & ARC_C_FIRMWARE;
+            uint64_t glaf = sblData->sgalf & ARC_C_FIRMWARE;
+            if ((glaf | flag) == 0) return BWM_NONE;
+            if (glaf != 0) return BWM_BADSTATE; // firmware not available
+
+            SBL_Node* node = (SBL_Node*)(sblData->first);
+            uint64_t tt = sblData->flags | sblData->sgalf;
+
+            for (uint64_t bit = 1; bit < ARC_C_FIRMWARE; bit <<= 1) {
+                if (tt & bit) node = (SBL_Node*)(node->next);
+            }
+
+            // for (int i = 1; (ARC_C_FIRMWARE >> i) == 1; i++) {
+            //     uint64_t tt = sblData->flags | sblData->sgalf;
+            //     if (tt & (1ULL << i)) node = (SBL_Node*)(node->next);
+            // }
+
+            SBL_FirmwareMap* map = (SBL_FirmwareMap*)(node->data);
+            // 2026 contender for worst code written?
+            if (map->magic[0] != 'g') return BWM_BADMAGIC;
+            if (map->magic[1] != 'o') return BWM_BADMAGIC;
+            if (map->magic[2] != 'n') return BWM_BADMAGIC;
+            if (map->magic[3] != '.') return BWM_BADMAGIC;
+            if (map->magic[4] != 'k') return BWM_BADMAGIC;
+            if (map->magic[5] != 'm') return BWM_BADMAGIC;
+            if (map->magic[6] != 's') return BWM_BADMAGIC;
+            if (map->magic[7] != '!') return BWM_BADMAGIC;
+
+            if (map->RSDPLength == 0 || map->RSDPPointer < 0xFFFF) return BWM_BADSTATE; // invalid RSDP pointer or length
+            if (map->SMBIOSLength == 0 || map->SMBIOSPointer < 0xFFFF) return BWM_BADSTATE; // invalid SMBIOS pointer or length
+            fm.rsdp.address = map->RSDPPointer;
+            fm.rsdp.length = map->RSDPLength;
+            fm.smbios.address = map->SMBIOSPointer;
+            fm.smbios.length = map->SMBIOSLength;
+
+            debug_print("[BOOT::BuildFirmwareMap] RSDP found at ");
+            debug_itox(fm.rsdp.address, 32);
+            debug_print("\n\r");
+            debug_print("[BOOT::BuildFirmwareMap] SMBIOS found at ");
+            debug_itox(fm.smbios.address, 32);
+            debug_print("\n\r");
+
+            return BWM_SUCCESS;
         }
         case MULT1BOOT: return BFM_UNSUPPORTED; // unsupported bootloader
         case MUL2IBOOT: return BFM_UNSUPPORTED; // unsupported bootloader

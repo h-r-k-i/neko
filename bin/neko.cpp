@@ -105,6 +105,21 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
             KernelPanic(KernelPanicState::NO_LONG_MODE);
             halt(); // no long mode support
         }
+
+        debug_print("[BOOT] Processing firmware map\n\r");
+        if (status = BuildFirmwareMap(ARCC, sblData), status != BWM_SUCCESS) {
+            switch (status) {
+                case BWM_UNSUPPORTED: KernelPanic(KernelPanicState::FW_UNSUPPORTED);
+                case BWM_BADSTATE: KernelPanic(KernelPanicState::FW_BADSTATE);
+                case BWM_NONE: KernelPanic(KernelPanicState::FW_NONE);
+                case BWM_BADMAGIC: KernelPanic(KernelPanicState::FW_BADMAGIC);
+                case WhatTheFuck:
+                    debug_print("Survey says: blow yo shi smoove off rn\n\r");
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+                default:
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+            }
+        }
         debug_print("[BOOT] Processing display info block\n\r");
         if ((sblData->flags & ARC_C_DISPLAY) == 0) {
             KernelPanic(KernelPanicState::ARCC_PRELIM_DISPLAYFAIL);

@@ -83,6 +83,10 @@ void panic(ExceptionFrame* frame) {
                 case KernelPanicState::FM_UNSUPPORTED: debug_print("Unsupported bootloader features map detected\n\r"); break;
                 case KernelPanicState::FM_BADSTATE: debug_print("Bootloader features map in erroneous state\n\r"); break;
                 case KernelPanicState::FM_CPUID_FAILURE: debug_print("Bootloader features map CPUID failure\n\r"); break;
+                case KernelPanicState::FW_UNSUPPORTED: debug_print("Unsupported bootloader firmware map detected\n\r"); break;
+                case KernelPanicState::FW_BADSTATE: debug_print("Bootloader firmware map in erroneous state\n\r"); break;
+                case KernelPanicState::FW_NONE: debug_print("Bootloader firmware map not present (this may not be an error but the kernel threw a panic and I can't exactly say \"nah bro you\'re overreacting\")\n\r"); break;
+                case KernelPanicState::FW_BADMAGIC: debug_print("Bootloader firmware map invalid magic\n\r"); break;
                 case KernelPanicState::PANIC_UNKNOWN: debug_print("Erroneous error code\n\r"); break;
                 case KernelPanicState::PANIC_IMPOSSIBLE: debug_print("Major invariant violation detected\n\r"); break;
                 case KernelPanicState::COM1_INIT_FAIL: debug_print("Communication port initialization failure\n\r"); break;
