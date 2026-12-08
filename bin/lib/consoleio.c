@@ -5,14 +5,14 @@
 
 static int COM1_ENABLED = 0;
 
-void init_consoleio(VBEModeInfoBlock* vbeMib) {
-    CONSOLEIO_H_VBE_MIB = vbeMib;
+void init_consoleio(framebuffer_t* framebuffer) {
+    FRAMEBUFFER = framebuffer;
 }
 
 uint8_t ValidateVBE() {
-    if (CONSOLEIO_H_VBE_MIB == (VBEModeInfoBlock*)(0)) return 0; // not initialized
-    if (CONSOLEIO_H_VBE_MIB->FramebufferAddress == 0) return 0; // no framebuffer
-    if (CONSOLEIO_H_VBE_MIB->bpp != 32) return 0; // only support 32-bit color depth
+    if (FRAMEBUFFER == (framebuffer_t*)(0)) return 0; // not initialized
+    if (FRAMEBUFFER->address == 0) return 0; // no framebuffer
+    if (FRAMEBUFFER->bpp != 32) return 0; // only support 32-bit color depth
     return 1;
 }
 
@@ -48,12 +48,12 @@ void debug_itox(uint64_t value, uint8_t size) {
 }
 
 void console_putp(coord_t coord, pixel_t color) {
-    uint32_t width = CONSOLEIO_H_VBE_MIB->Width;
-    uint32_t height = CONSOLEIO_H_VBE_MIB->Height;
+    uint32_t width = FRAMEBUFFER->width;
+    uint32_t height = FRAMEBUFFER->height;
     if (coord.x >= width || coord.y >= height) return; // out of bounds
-    uint32_t* framebuffer = (uint32_t*)(CONSOLEIO_H_VBE_MIB->FramebufferAddress);
+    uint32_t* framebuffer = (uint32_t*)(FRAMEBUFFER->address);
     uint32_t pixelValue = (color.r << 16) | (color.g << 8) | color.b;
-    uint32_t location = coord.y * (CONSOLEIO_H_VBE_MIB->Pitch / 4) + coord.x;
+    uint32_t location = coord.y * (FRAMEBUFFER->pitch / 4) + coord.x;
     framebuffer[location] = pixelValue;
 }
 

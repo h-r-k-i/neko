@@ -65,10 +65,22 @@ void panic(ExceptionFrame* frame) {
         case 0x1C: debug_print("Unhandled hypervisor injection exception (#HV)\n\r"); break;
         case 0x1D: debug_print("VMM communication exception (#VC)\n\r"); break;
         case 0x1E: debug_print("Security exception (#SX)\n\r"); break;
-        case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26: case 0x27:
-        case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E: case 0x2F:
-            debug_print("Unhandled PIC interrupt\n\r");
-            break;
+        case 0x20: debug_print("Unhandled programmable interrupt timer interrupt\n\r"); break;
+        case 0x21: debug_print("Unhandled keyboard interrupt\n\r"); break;
+        case 0x22: debug_print("Unhandled cascade interrupt (this should not normally appear)\n\r"); break;
+        case 0x23: debug_print("Unhandled COM2 interrupt\n\r"); break;
+        case 0x24: debug_print("Unhandled COM1 interrupt\n\r"); break;
+        case 0x25: debug_print("Unhandled LPT2 interrupt\n\r"); break;
+        case 0x26: debug_print("Unhandled IDE 0 / floppy disk interrupt\n\r"); break;
+        case 0x27: debug_print("Unhandled LPT 1 interrupt or a spurious interrupt\n\r"); break;
+        case 0x28: debug_print("Unhandled CMOS RTC interrupt\n\r"); break;
+        case 0x29: debug_print("Unhandled peripheral interrupt (0x29)\n\r"); break;
+        case 0x2A: debug_print("Unhandled peripheral interrupt (0x2A)\n\r"); break;
+        case 0x2B: debug_print("Unhandled peripheral interrupt (0x2B)\n\r"); break;
+        case 0x2C: debug_print("Unhandled PS/2 mouse interrupt\n\r"); break;
+        case 0x2D: debug_print("Unhandled coprocessor interrupt\n\r"); break;
+        case 0x2E: debug_print("Unhandled primary ATA drive interrupt\n\r"); break;
+        case 0x2F: debug_print("Unhandled secondary ATA drive interrupt\n\r"); break;
         case 0x30:
             debug_print("Erroneous, unrecoverable state detected during prekernel execution (see below for details):\n\r   ");
             switch (frame->eax) {
@@ -87,6 +99,11 @@ void panic(ExceptionFrame* frame) {
                 case KernelPanicState::FW_BADSTATE: debug_print("Bootloader firmware map in erroneous state\n\r"); break;
                 case KernelPanicState::FW_NONE: debug_print("Bootloader firmware map not present (this may not be an error but the kernel threw a panic and I can't exactly say \"nah bro you\'re overreacting\")\n\r"); break;
                 case KernelPanicState::FW_BADMAGIC: debug_print("Bootloader firmware map invalid magic\n\r"); break;
+                case KernelPanicState::FB_UNSUPPORTED: debug_print("Unsupported bootloader display info block detected\n\r"); break;
+                case KernelPanicState::FB_BADSTATE: debug_print("Bootloader display info block in erroneous state\n\r"); break;
+                case KernelPanicState::FB_BADMAGIC: debug_print("Bootloader display info block in invalid state\n\r"); break;
+                case KernelPanicState::FB_BADSIZE: debug_print("Bootloader display info block larger than expected\n\r"); break;
+                case KernelPanicState::FB_AGECONCERN: debug_print("Bootloader display info block is too old\n\r"); break;
                 case KernelPanicState::PANIC_UNKNOWN: debug_print("Erroneous error code\n\r"); break;
                 case KernelPanicState::PANIC_IMPOSSIBLE: debug_print("Major invariant violation detected\n\r"); break;
                 case KernelPanicState::COM1_INIT_FAIL: debug_print("Communication port initialization failure\n\r"); break;
@@ -139,7 +156,7 @@ void panic(ExceptionFrame* frame) {
     debug_print("                     eflags: ");
     debug_itox(frame->eflags, 32);
     debug_print("\n\r\n");
-    debug_print("Instruction where fault occurred: ");
+    debug_print("Saved instruction pointer: ");
     debug_itox(frame->eip, 32);
     debug_print("\n\r\n");
     debug_print("Peek of stack frame at exception state:\n\r\n");

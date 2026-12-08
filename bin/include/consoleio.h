@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "boot.h"
 
-static volatile VBEModeInfoBlock* CONSOLEIO_H_VBE_MIB = (VBEModeInfoBlock*)(0);
+static volatile framebuffer_t* FRAMEBUFFER = (framebuffer_t*)(0);
 
 typedef struct {
     uint64_t upper;
@@ -286,7 +286,7 @@ typedef struct {
 extern "C" {
 #endif
 
-void init_consoleio(VBEModeInfoBlock* vbeMib);
+void init_consoleio(framebuffer_t* framebuffer);
 void console_putp(coord_t coord, pixel_t color);
 void console_putchar(char c, coord_t coord, pixel_t color);
 uint8_t ValidateVBE();

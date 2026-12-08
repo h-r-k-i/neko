@@ -89,6 +89,20 @@ typedef struct __attribute__((packed)) {
     char resv[16];
 } SBL_DisplayInfoBlock;
 
+// need these
+#define VBE_INFO_VERSION_2 0x0200
+#define VBE_INFO_VERSION_3 0x0300
+
+typedef struct __attribute__((packed)) {
+    char Signature[4];
+    uint16_t Version;
+    uint16_t OemStringPtr[2];
+    uint8_t Capabilities[4];
+    uint16_t VideoModePtr[2];
+    uint16_t TotalMemory;
+    uint8_t resv[492];
+} VBEInfoBlock;
+
 typedef struct __attribute__((packed)) {
     uint16_t Attributes;
     uint8_t Window_A;
@@ -116,12 +130,30 @@ typedef struct __attribute__((packed)) {
     uint8_t GreenPosition;
     uint8_t BlueMask;
     uint8_t BluePosition;
-    uint16_t resv2;
+
+    uint8_t ReservedMask;
+    uint8_t ReservedPosition;
+
     uint8_t DirectColorAttributes;
     uint32_t FramebufferAddress;
     uint32_t OffScreenMemOffset;
     uint16_t OffScreenMemSize;
-    uint8_t resv3[206];
+
+    uint16_t LinearPitch;
+    uint8_t BankedImagePages;
+    uint8_t LinearImagePages;
+
+    uint8_t LinearRedMask;
+    uint8_t LinearRedPosition;
+    uint8_t LinearGreenMask;
+    uint8_t LinearGreenPosition;
+    uint8_t LinearBlueMask;
+    uint8_t LinearBluePosition;
+    uint8_t LinearReservedMask;
+    uint8_t LinearReservedPosition;
+
+    uint32_t MaxPixelClock;
+    uint8_t resv3[190];
 } VBEModeInfoBlock;
 
 /// Multiboot bootloader data structures
@@ -175,6 +207,27 @@ typedef struct {
 
 extern firmware_map_t fm;
 
+typedef struct {
+    uintptr_t address;
+    
+    uint32_t width;
+    uint32_t height;
+
+    uint32_t pitch;
+    uint8_t bpp;
+
+    uint8_t red_mask;
+    uint8_t red_position;
+
+    uint8_t green_mask;
+    uint8_t green_position;
+
+    uint8_t blue_mask;
+    uint8_t blue_position;
+} framebuffer_t;
+
+extern framebuffer_t fb;
+
 /// Normalized bootloader parsing structures and functions
 
 typedef enum {
@@ -215,8 +268,17 @@ uint8_t BuildFeaturesMap(bootloader_type_t bootloader, void* bootloader_data);
 #define BWM_BADMAGIC 4
 uint8_t BuildFirmwareMap(bootloader_type_t bootloader, void* bootloader_data);
 
+#define BDI_SUCCESS 0
+#define BDI_UNSUPPORTED 1
+#define BDI_BADSTATE 2
+#define BDI_BADMAGIC 3
+#define BDI_BADSIZE 4
+#define BDI_TOOOLD 5
+uint8_t BuildDisplayInfo(bootloader_type_t bootloader, void* bootloader_data);
+
 
 memory_entry_t* GetMemoryMap(void);
+framebuffer_t* GetFramebufferInfo(void);
 // add functions here
 
 #ifdef __cplusplus

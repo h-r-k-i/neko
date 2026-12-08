@@ -4,6 +4,7 @@
 memory_entry_t miaup[128] = {0};
 bootloader_features_t blf = {0};
 firmware_map_t fm = {0};
+framebuffer_t fb = {0};
 
 uint64_t min(uint64_t a, uint64_t b) {
     return (a < b) ? a : b;
@@ -300,6 +301,81 @@ uint8_t BuildFirmwareMap(bootloader_type_t bootloader, void* bootloader_data) {
     }
 }
 
+uint8_t BuildDisplayInfo(bootloader_type_t bootloader, void* bootloader_data) {
+    switch (bootloader) {
+        case BTT_UNKNOWN: return BDI_UNSUPPORTED; // unsupported bootloader
+        case ARCC: {
+            debug_print("[BOOT::BuildDisplayInfo] Building display info from Arc-C header\n\r");
+            SBL_Data* sblData = (SBL_Data*)bootloader_data;
+            uint64_t flag = sblData->flags & ARC_C_DISPLAY;
+            uint64_t glaf = sblData->sgalf & ARC_C_DISPLAY;
+            if ((glaf | flag) == 0) return BDI_UNSUPPORTED; // no display info present
+            if (glaf != 0) return BDI_BADSTATE; // display info not available
+            
+            SBL_Node* node = (SBL_Node*)(sblData->first);
+            uint64_t tt = sblData->flags | sblData->sgalf;
+
+            for (uint64_t bit = 1; bit < ARC_C_DISPLAY; bit <<= 1) {
+                if (tt & bit) node = (SBL_Node*)(node->next);
+            }
+
+            SBL_DisplayInfoBlock* dib = (SBL_DisplayInfoBlock*)(node->data);
+
+            for (int i = 0; i < 16; i += 4) {
+                if (dib->Signature[i] != 'v') {
+                    debug_print("[BOOT::BuildDisplayInfo] Invalid display info signature\n\r");
+                    return BDI_BADMAGIC;
+                }
+                if (dib->Signature[i + 1] != 'i') {
+                    debug_print("[BOOT::BuildDisplayInfo] Invalid display info signature\n\r");
+                    return BDI_BADMAGIC;
+                }
+                if (dib->Signature[i + 2] != 's') {
+                    debug_print("[BOOT::BuildDisplayInfo] Invalid display info signature\n\r");
+                    return BDI_BADMAGIC;
+                }
+                if (dib->Signature[i + 3] != 'b') {
+                    debug_print("[BOOT::BuildDisplayInfo] Invalid display info signature\n\r");
+                    return BDI_BADMAGIC;
+                }
+            }
+
+            if (dib->size != sizeof(SBL_DisplayInfoBlock)) {
+                debug_print("[BOOT::BuildDisplayInfo] Invalid display info size\n\r");
+                return BDI_BADSIZE;
+            }
+
+            if (((VBEInfoBlock*)dib->VGAPointer)->Version < VBE_INFO_VERSION_3) {
+                debug_print("[BOOT::BuildDisplayInfo] VBE version is less than 3.0, unsupported\n\r");
+                return BDI_TOOOLD;
+            }
+
+            VBEModeInfoBlock* vbeModeInfo = (VBEModeInfoBlock*)dib->VGAModePointer;
+            fb.address = vbeModeInfo->FramebufferAddress;
+            fb.width = vbeModeInfo->Width;
+            fb.height = vbeModeInfo->Height;
+            fb.pitch = vbeModeInfo->LinearPitch;
+            fb.bpp = vbeModeInfo->bpp;
+            fb.red_mask = vbeModeInfo->LinearRedMask;
+            fb.red_position = vbeModeInfo->LinearRedPosition;
+            fb.green_mask = vbeModeInfo->LinearGreenMask;
+            fb.green_position = vbeModeInfo->LinearGreenPosition;
+            fb.blue_mask = vbeModeInfo->LinearBlueMask;
+            fb.blue_position = vbeModeInfo->LinearBluePosition;
+
+            return BDI_SUCCESS;
+        }
+        case MULT1BOOT: return BDI_UNSUPPORTED; // unsupported bootloader
+        case MUL2IBOOT: return BDI_UNSUPPORTED; // unsupported bootloader
+        case LIMINE: return BDI_UNSUPPORTED; // unsupported bootloader
+        default: return WhatTheFuck; // unknown error
+    }
+}
+
 memory_entry_t* GetMemoryMap(void) {
     return miaup;
+}
+
+framebuffer_t* GetFramebufferInfo(void) {
+    return &fb;
 }

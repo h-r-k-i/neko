@@ -3,6 +3,7 @@
 #include "boot.h"
 #include "consoleio.h"
 #include "idt.hpp"
+#include "pic.hpp"
 
 /*******************************************************************************************
  * 
@@ -18,7 +19,6 @@
  * COPYRIGHT:   Haruki Media Group
  * LICENSE:     MIT License (./LICENSE)
  *******************************************************************************************/
-
 
 bool IDTInitialized = false;
 __attribute__((noreturn))
@@ -126,44 +126,45 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
             halt(); // kinda need the display info block sir
         }
 
-        // look for the display info block in the bootloader memory map
-        uint64_t nodemap = sblData->flags | sblData->sgalf;
-        SBL_Node* node = (SBL_Node*)(sblData->first);
-
-        for (uint64_t search = 1ULL; search < (1ULL << 17); search <<= 1) {
-            if (nodemap & search) {
-                if (!node) {
-                    debug_print("No node found for display info block\n\r");
-                    halt();
-                }
-                node = (SBL_Node*)(node->next);
+        if (status = BuildDisplayInfo(ARCC, sblData), status != BDI_SUCCESS) {
+            switch (status) {
+                case BDI_UNSUPPORTED: KernelPanic(KernelPanicState::FB_UNSUPPORTED);
+                case BDI_BADSTATE: KernelPanic(KernelPanicState::FB_BADSTATE);
+                case BDI_BADMAGIC: KernelPanic(KernelPanicState::FB_BADMAGIC);
+                case BDI_BADSIZE: KernelPanic(KernelPanicState::FB_BADSIZE);
+                case BDI_TOOOLD: KernelPanic(KernelPanicState::FB_AGECONCERN);
+                case WhatTheFuck:
+                    debug_print("Survey says: blow yo shi smoove off rn\n\r");
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
+                default:
+                    KernelPanic(KernelPanicState::PANIC_IMPOSSIBLE);
             }
         }
-        SBL_DisplayInfoBlock* dib = (SBL_DisplayInfoBlock*)(node->data);
-        for (int i = 0; i < 4; i++) {
-            if (dib->Signature[4 * i] != 'v') halt();
-            if (dib->Signature[4 * i + 1] != 'i') halt();
-            if (dib->Signature[4 * i + 2] != 's') halt();
-            if (dib->Signature[4 * i + 3] != 'b') halt();
-            debug_print("VBE signature valid\n\r");
-        }
-        debug_print("VBE signature validated\n\r");
-        if (dib->fhd == 0xFFFF) halt(); // no valid VBE mode found
-        if (dib->count == 0) halt(); // no valid VBE mode found
-        debug_print("VBE mode found\n\r");
-        VBEModeInfoBlock* vbeMib = (VBEModeInfoBlock*)(dib->VGAModePointer);
 
         pixel_t white = {255, 255, 255};
         pixel_t red = {255, 0, 0};
-        init_consoleio(vbeMib);
+        framebuffer_t* fb = GetFramebufferInfo();
+        init_consoleio(fb);
         if (ValidateVBE() == 0) {
             debug_print("VBE mode invalid\n\r");
             halt(); // invalid VBE mode
         }
         IDTInit();
         IDTInitialized = true;
-        debug_print("IDT initialized, testing with a breakpoint\n\r");
-        __asm__ volatile("int $3");
+
+        // Remap PIC
+        PIC_remap(0x20, 0x28);
+
+        // Mask PIC interrupts
+        PIC_disable();
+
+        // NOTE: DO NOT UNCOMMENT 
+        // asm("sti"); // enable interrupts
+
+        
+
+        // debug_print("IDT initialized, testing with a breakpoint\n\r");
+        // __asm__ volatile("int $3");
         // debug_print("IDT initialized, testing with a divide error\n\r");
         // __asm__ volatile(
         //     "xor %%edx, %%edx\n\t"
@@ -177,26 +178,26 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
 
 
         for (uint8_t i = 0; msg[i] != '\0'; i++) {
-            coord_t coord = {(i * 8) % vbeMib->Width, (i * 8) / vbeMib->Width * 16};
+            coord_t coord = {(i * 8) % fb->width, (i * 8) / fb->width * 16};
             console_putchar(msg[i], coord, white);
         }
 
         const char* testStr2 = "I hate homosexuals (i shouldn't say shit like this people might think im actually homophobic) (buring the LGBT flag because I hate faggots meme)";
 
         for (uint16_t i = 0; testStr2[i] != '\0'; i++) {
-            coord_t coord = {(i * 8) % vbeMib->Width, (i * 8) / vbeMib->Width * 16};
+            coord_t coord = {(i * 8) % fb->width, (i * 8) / fb->width * 16};
             console_putchar(testStr2[i], coord, white); // testing writing multiple strings to the same area
         }
 
         // the funny
-        // char t = '0';
-        // while (1) {
-        //     coord_t coord = {0, 0};
-        //     console_putchar(t++, coord, red);
-        //     if (t > '9' && t < 'A') t = 'A';
-        //     if (t > 'Z' && t < 'a') t = 'a';
-        //     if (t > 'z') t = '0';
-        // }
+        char t = '0';
+        while (1) {
+            coord_t coord = {0, 0};
+            console_putchar(t++, coord, red);
+            if (t > '9' && t < 'A') t = 'A';
+            if (t > 'Z' && t < 'a') t = 'a';
+            if (t > 'z') t = '0';
+        }
 
     }
     else {
