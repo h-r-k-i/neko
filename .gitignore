@@ -139,6 +139,7 @@ pmemsave*
 pmem*
 memimg.mem
 s2.elf.dump
+*.dump
 
 # the shit in tools tends to be shit that doesn't need to be tracked
 tools/*
