@@ -4,6 +4,7 @@
 #include "consoleio.h"
 #include "idt.hpp"
 #include "pic.hpp"
+#include "pmm.hpp"
 
 /*******************************************************************************************
  * 
@@ -176,6 +177,14 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
         //     : "eax", "ecx", "edx", "cc"
         // );
 
+        debug_print("Kernel loaded at ");
+        debug_itox((uint64_t)_kernel_start, 64);
+        debug_print(" - ");
+        debug_itox((uint64_t)_kernel_end, 64);
+        debug_print(" and is ");
+        debug_itoa((uint64_t)(_kernel_end - _kernel_start));
+        debug_print(" bytes long in 32-bit protected mode\n\r");
+
 
         for (uint8_t i = 0; msg[i] != '\0'; i++) {
             coord_t coord = {(i * 8) % fb->width, (i * 8) / fb->width * 16};
@@ -188,6 +197,13 @@ void kernel_main(uint32_t magicNumber, uint32_t infoPointer) {
             coord_t coord = {(i * 8) % fb->width, (i * 8) / fb->width * 16};
             console_putchar(testStr2[i], coord, white); // testing writing multiple strings to the same area
         }
+
+        debug_print("Initializing physical memory manager...\n\r");
+        // PMM initialization
+        pmm_init((uint64_t)_kernel_start, (uint64_t)_kernel_end, GetMemoryMap());
+        pmm_reserve((uint64_t)fb->address, (uint64_t)fb->pitch * (uint64_t)fb->height);
+
+        debug_printPMMMap();
 
         // the funny
         char t = '0';

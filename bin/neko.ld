@@ -11,6 +11,8 @@ SECTIONS
 {
     . = 0x200000;
 
+    _kernel_start = .;
+
     .multiboot : {
         KEEP(*(.multiboot))
     } : load
@@ -40,4 +42,6 @@ SECTIONS
         *(.eh_frame .eh_frame.*)
         *(.comment)
     }
+
+    _kernel_end = .;
 }

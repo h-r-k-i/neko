@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "boot.h"
 
-static volatile framebuffer_t* FRAMEBUFFER = (framebuffer_t*)(0);
+extern volatile framebuffer_t* FRAMEBUFFER;
 
 typedef struct {
     uint64_t upper;
@@ -293,6 +293,7 @@ uint8_t ValidateVBE();
 void debug_print(const char* str);
 void debug_itox(uint64_t value, uint8_t size);
 int COM1_INIT(void);
+void debug_itoa(uint64_t value);
 
 #ifdef __cplusplus
 }

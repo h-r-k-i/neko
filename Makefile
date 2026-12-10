@@ -55,6 +55,14 @@ KERNEL_LDFLAGS  = -m elf_i386 -nostdlib
 QEMU       = qemu-system-x86_64
 QEMU_FLAGS = -kernel $(KERNEL_BIN) -serial stdio -no-reboot
 
+# ---- cli variables ----------------------------------------------------------
+
+ifdef MEMSIZE
+	QEMU_SIZE := -m $(MEMSIZE)
+else
+	QEMU_SIZE := -m 6G
+endif
+
 # ---- rules ------------------------------------------------------------------
 
 all: $(KERNEL_BIN)
@@ -83,7 +91,7 @@ port: $(DISK_IMG)
 	mcopy -i $(DISK_IMG)@@1048576 $(KERNEL_BIN) ::/BOOT/$(KERNEL_IMG)
 
 run: $(DISK_IMG)
-	qemu-system-x86_64 -drive format=raw,file=$(DISK_IMG),if=ide -debugcon stdio -device VGA,edid=on,xres=1920,yres=1080 -m 6G -d int,cpu_reset -no-reboot -D qemu.log -cpu host -accel kvm
+	qemu-system-x86_64 -drive format=raw,file=$(DISK_IMG),if=ide -debugcon stdio -device VGA,edid=on,xres=1920,yres=1080 $(QEMU_SIZE) -d int,cpu_reset -no-reboot -D qemu.log -cpu host -accel kvm
 
 debug: $(DISK_IMG)
 	qemu-system-x86_64 -drive format=raw,file=$(DISK_IMG),if=ide -serial stdio -s -S -m 1G -accel kvm -cpu host,+rdrand

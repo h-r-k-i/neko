@@ -5,6 +5,8 @@
 
 static int COM1_ENABLED = 0;
 
+volatile framebuffer_t* FRAMEBUFFER = (framebuffer_t*)(0);
+
 void init_consoleio(framebuffer_t* framebuffer) {
     FRAMEBUFFER = framebuffer;
 }
@@ -45,6 +47,21 @@ void debug_itox(uint64_t value, uint8_t size) {
         }
     }
     else return;
+}
+
+void debug_itoa(uint64_t value) {
+    char buffer[21]; // enough to hold 64-bit integer
+    int i = 20;
+    buffer[i] = '\0';
+    if (value == 0) {
+        buffer[--i] = '0';
+    } else {
+        while (value > 0 && i > 0) {
+            buffer[--i] = '0' + (value % 10);
+            value /= 10;
+        }
+    }
+    debug_print(&buffer[i]);
 }
 
 void console_putp(coord_t coord, pixel_t color) {

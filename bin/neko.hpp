@@ -4,6 +4,9 @@
 #define NEKO_MAGIC 0x4F4B454E // "NEKO", SBL checksum
 #define MULTIBOOT 0x2BADB002 // multiboot magic number
 
+extern char _kernel_start[];
+extern char _kernel_end[];
+
 #ifdef __cplusplus
 extern "C" {
 #endif

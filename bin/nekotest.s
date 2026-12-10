@@ -34,7 +34,7 @@ stack_bottom:
 stack_top:
 
 section .text
-global _start
+global _start, PMMBitMap
 extern kernel_main, externNekoExcptCPP
 
 %macro ISR_NOERR 1
@@ -156,3 +156,8 @@ isr_table:
         dd isr%+i
         %assign i i + 1
     %endrep
+
+section .bss
+align 4096
+PMMBitMap:
+    resb 128 * 1024
